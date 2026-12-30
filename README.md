@@ -1,0 +1,100 @@
+# PAI-001 · Booster T2 Simulation Lab
+
+Phòng lab MuJoCo cho Booster T2 31 DOF. Bản 0.1.0 dùng Python 3.12 x64 và PyTorch CPU. Mục tiêu là tái lập thí nghiệm cục bộ. Repo chưa triển khai AI Application System hay kết nối robot thật.
+
+## Khởi động trên Windows
+
+Giải nén vào C:\PAI để có hai thư mục ngang cấp. Giữ nguyên booster-t2-simulation nếu đang dùng bộ script cũ. Mở PowerShell tại thư mục mới.
+
+```powershell
+Set-Location C:\PAI\pai-t2-lab
+.\setup.cmd
+```
+
+Chờ dòng OK có 31 actuators và 4 cameras. Nếu lệnh báo lỗi, dừng ở đó và xem phần xử lý lỗi. Lần đầu cần mạng để cài thư viện Python, cần dung lượng cho một môi trường riêng. Không cần CUDA, ROS, quyền admin hay kích hoạt venv. Có thể dùng setup.ps1 nếu máy cho chạy script PowerShell.
+
+```powershell
+.\lab.cmd smoke
+.\lab.cmd walk
+```
+
+| Lệnh | Tác dụng |
+|---|---|
+| .\lab.cmd doctor | Kiểm tra file vendor, nhập PyTorch, nạp XML và đếm actuator, camera |
+| .\lab.cmd pov | Góc ngoài và đầu, tư thế tay duỗi ban đầu |
+| .\lab.cmd cameras | 5 góc nhìn và 2 bản đồ độ sâu |
+| .\lab.cmd smoke | Thử đi 9 giây mô phỏng không mở cửa sổ, ghi JSON |
+| .\lab.cmd walk | Thử tự động, sau đó chuyển sang điều khiển tay |
+
+Camera dùng phím mũi tên để quay đầu, A/D để duỗi/gập khuỷu, R để đặt lại. Bài đi bộ dùng W/S để tiến/lùi, A/D để xoay sau 9 giây mô phỏng. Thả phím để gửi vận tốc 0. R chạy lại từ đầu, Esc thoát. Chọn cửa sổ trước khi bấm phím.
+
+## Dùng lại tài nguyên
+
+- setup tạo .venv riêng và cài package ở chế độ editable. Có thể sửa module rồi chạy lại ngay.
+- tools/setup.py tìm booster_assets và booster_deploy hoặc t2_vendor_7bb1462e trong thư mục lab cũ. Chỉ sao chép file cần thiết đã đối chiếu SHA-256. Khi thiếu bản phù hợp, setup lấy archive đúng commit từ GitHub và xác minh từng file trước khi đưa vào vendor.
+- Nếu lab cũ ở nơi khác, dùng ` .\setup.cmd --legacy "D:\Research\booster-t2-simulation" `. Thư mục cũ luôn chỉ đọc.
+- Sau lần cài đầu, các lệnh lab chạy offline. Không cần chạy setup mỗi lần. Dùng ` .\setup.cmd --offline ` để kiểm tra môi trường đã cài và dùng lại file cục bộ. Tuỳ chọn này không tạo bộ thư viện Python offline cho máy mới.
+- Không commit .venv, vendor, log hoặc weights. Bản model duy nhất trong repo sau setup nằm ở vendor/booster_deploy/tasks/locomotion/robots/t2/models/t2_walk.pt. Giữ nguyên vị trí mà controller gốc sử dụng.
+- Phiên bản và checksum nằm trong vendor.lock.json. Nguồn [Booster Assets](https://github.com/BoosterRobotics/booster_assets/tree/12a97516f57469078707afb587a5f84c1cb110d1) và [Booster Deploy](https://github.com/BoosterRobotics/booster_deploy/tree/7bb1462e2ac742eba5c01659b815e2e99fbe617f). Giấy phép từng nguồn được giữ ở vendor tương ứng. Gói ZIP không kèm mã nguồn hay weights bên thứ ba.
+
+## Bắt đầu một experiment
+
+Trong IDE chọn interpreter .venv\Scripts\python.exe. Tạo experiments/stand.py với ví dụ sau.
+
+```python
+from pai_lab.locomotion import Locomotion
+
+def main():
+    robot = Locomotion()
+    robot.stand()
+    for _ in range(round(2 / robot.dt)):
+        robot.step()
+    print(robot.data.time, robot.data.qpos[2])
+
+if __name__ == "__main__":
+    main()
+```
+
+Chạy ` .\.venv\Scripts\python.exe -m experiments.stand `. Mỗi step cập nhật trạng thái, gọi policy và tiến một chu kỳ điều khiển 20 ms mô phỏng. walk(speed=0.5, yaw=0.0) đặt vận tốc mục tiêu theo m/s và rad/s. stop() đặt vận tốc 0, cần tiếp tục step để quan sát khi robot chậm dần.
+
+| Thành phần | Trách nhiệm |
+|---|---|
+| pai_lab/camera.py | Gắn camera, đổi tư thế, xử lý depth và hiển thị |
+| pai_lab/environment.py | Bàn và chai nước để quan sát |
+| pai_lab/locomotion.py | Adapter cho policy và controller của Booster |
+| pai_lab/viewer.py | Quản lý cửa sổ GLFW và tài nguyên OpenGL |
+| experiments/ | Kịch bản và điều khiển người dùng |
+| tools/ | Cài đặt và kiểm tra render |
+| tests/ | Kiểm tra tính toàn vẹn, camera, vận động và khả năng lặp lại |
+
+Giữ phần tải thư viện ở tools. Đặt mã dùng chung trong pai_lab và tạo kịch bản riêng trong experiments. Sau khi thiết kế được duyệt có thể thêm package ứng dụng riêng. Các API hiện tại chỉ phục vụ lab.
+
+## Kiểm chứng
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest -v
+.\.venv\Scripts\python.exe -m tools.render_check
+```
+
+Smoke chạy trên sàn phẳng. Trong 2 giây đầu robot đứng, sau đó nhận lệnh 0,5 m/s trong 4 giây và vận tốc 0 trong 3 giây. Mỗi lần hoàn thành ghi một file logs/walk-*.json theo UTC với phiên bản, commit và kết quả. Mốc Linux tham khảo là 1,9746 m khi đi và 0,2177 m sau lệnh dừng. Chênh lệch sau lệnh dừng là độ dời theo trục X trong 3 giây. Ngưỡng smoke do lab chọn để phát hiện hồi quy, không phải tiêu chí nghiệm thu hay bảo đảm an toàn.
+
+Hai demo camera đặt tư thế trực tiếp, không chạy physics cho chai và bàn. Camera chưa hiệu chuẩn. Demo đi bộ dùng mô hình vật lý độc lập trên sàn phẳng. Chưa kết hợp cảm biến với đi bộ, gripper, nhận diện, điều hướng hoặc SDK robot thật.
+
+## Xử lý lỗi
+
+- Thiếu Python 3.12. Kiểm tra bằng `py -0p` và dùng bản 64 bit.
+- Mất mạng khi tải. Chạy lại setup. File vendor đã xác minh sẽ được dùng lại.
+- Báo Missing or modified. Đổi tên thư mục vendor bị báo lỗi để giữ bản cũ rồi chạy setup. Không chỉnh checksum để bỏ qua lỗi.
+- Cửa sổ không mở. Chạy smoke để kiểm tra riêng physics. Kiểm tra OpenGL và driver card màn hình trước khi thử lại giao diện.
+- Muốn đổi chỗ repo sau khi cài. Tạo lại .venv tại nơi mới vì virtual environment chứa đường dẫn tuyệt đối.
+
+## Linux x86_64
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m tools.setup
+.venv/bin/python -m pai_lab smoke
+MUJOCO_GL=egl .venv/bin/python -m tools.render_check
+```
+
+Chỉ dùng EGL cho kiểm thử ngoài màn hình. Với cửa sổ tương tác cần desktop có OpenGL.
