@@ -73,7 +73,7 @@ class Monitor:
                     f"Bottle contact N   F3 {force[0]:.2f}   F4 {force[1]:.2f}",
                 ]
             )
-        else:
+        if not self.gripper or self.has_imu:
             sides = [
                 sum(
                     f

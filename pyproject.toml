@@ -9,7 +9,7 @@ name = "pai-t2-lab"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 description = "PAI-001 local simulation lab for Booster T2"
-dependencies = ["mujoco==4.2.0","numpy==2.3.5","glfw==2.11.1","torch==2.8.0+cpu"]
+dependencies = ["mujoco==4.2.0","numpy==2.3.5","glfw==2.11.1","PyOpenGL==4.0.0","torch==2.8.0+cpu"]
 
 [tool.setuptools]
 packages = ["pai_lab","experiments"]

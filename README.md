@@ -28,6 +28,39 @@ Chờ dòng OK có 31 actuators và 4 cameras. Nếu lệnh báo lỗi, dừng �
 
 Camera dùng phím mũi tên để quay đầu, A/D để duỗi/gập khuỷu, R để đặt lại. Bài đi bộ dùng W/S để tiến/lùi, A/D để xoay sau 9 giây mô phỏng. Thả phím để gửi vận tốc 0. R chạy lại từ đầu, Esc thoát. Chọn cửa sổ trước khi bấm phím.
 
+## T2 tích hợp trên cùng một sàn mô phỏng
+
+Sau khi cài lab, chạy các lệnh sau từ thư mục repo. Lệnh đầu chỉ cần chạy một lần cho bộ JZ. Nếu đã cài, lệnh này kiểm tra lại các file.
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.setup_gripper
+.\lab.cmd integrated --test
+.\lab.cmd integrated
+```
+
+Trên Linux dùng `.venv/bin/python -m tools.setup_gripper` và `.venv/bin/python -m pai_lab integrated`. Thêm `--test` để kiểm tra không cần cửa sổ.
+
+Nhấn **T** để đặt lại cảnh và chạy bài thử 13,2 giây mô phỏng. T2 đi tới bàn, đưa tay phải ra, kẹp, nâng rồi mở kẹp để thả chai. Dùng **3** khi muốn xem hai ngón tay. Sau khi kết thúc, robot trở lại điều khiển thủ công. **R** ngắt bài thử và đặt lại cảnh để tự điều khiển từ đầu.
+
+| Phím | Tác dụng |
+|---|---|
+| 1 / 2 / 3 | Toàn cảnh và cảm biến / 4 camera và 2 bản đồ độ sâu / cận cảnh tay phải và cảm biến |
+| Page Up / Page Down | Chuyển nhóm khớp khi bảng cảm biến hiện |
+| W / S, A / D | Tiến / lùi, xoay trái / phải |
+| Mũi tên | Quay và cúi / ngẩng đầu |
+| E / Q | Tăng / giảm mức đưa tay phải về tư thế kẹp |
+| U / J | Nâng / hạ cẳng tay khi đã đưa tay ra |
+| C / O | Đóng / mở kẹp phải |
+| Space, Esc | Tạm dừng hoặc tiếp tục, thoát |
+
+Khi bài thử đang chạy, chỉ phím xem, tạm dừng, đặt lại và thoát có tác dụng. Nếu robot ngã, nhấn R. Tốc độ hiển thị phụ thuộc máy.
+
+### Phạm vi kiểm chứng
+
+- Một thân robot tự do, 43 actuator, 4 camera ảo và chai 250 g trong cùng cảnh vật lý. Bộ điều khiển Booster nhận 31 khớp theo tên. 12 khớp ngón tay được điều khiển riêng. Kẹp trái giữ mở. Cánh tay phải dùng tư thế định sẵn, không có điều khiển từng khớp từ bàn phím.
+- Bài thử dùng vị trí ban đầu và thời điểm ra lệnh đã chỉnh cho cảnh mẫu. Robot có thể lệch đường hoặc làm đổ chai khi đổi cấu hình. Chưa có nhận diện, định vị mục tiêu, tự lập kế hoạch hoặc hiệu chuẩn robot thật.
+- Điều kiện kiểm thử của lab gồm độ dời X trên 1,5 m, thân cao trên 0,8 m, hai ngón tiếp xúc chai trong ít nhất 35/45 mẫu khi giữ chai cao hơn 8 cm và không chạm bàn, sau đó thân chai tiếp xúc lại mặt bàn. Đây là phép thử hồi quy cho cảnh cố định.
+
 ## Dùng lại tài nguyên
 
 - setup tạo .venv riêng và cài package ở chế độ editable. Có thể sửa module rồi chạy lại ngay.
@@ -84,7 +117,7 @@ Smoke chạy trên sàn phẳng. Trong 2 giây đầu robot đứng, sau đó nh
 - Để xem gripper, chạy `.\.venv\Scripts\python.exe -m tools.setup_gripper` một lần rồi chạy `.\lab.cmd sensors --gripper`. Giữ C để kẹp, W để nâng, S để hạ và O để mở. F3/F4 là tổng lực pháp tuyến mô phỏng giữa chai và từng ngón phải (N). Bài này cố định thân robot và không có IMU.
 - Page Up / Page Down đổi nhóm khớp. Bảng hiển thị góc (độ), vận tốc góc (rad/s), mô-men do actuator tác dụng (N·m) và số cặp vật thể đang chịu lực tiếp xúc. R đặt lại, Esc thoát. Cả hai chế độ dùng dữ liệu mô phỏng, chưa hiệu chuẩn với robot thật.
 
-Hai demo camera đặt tư thế trực tiếp, không chạy physics cho chai và bàn. Camera chưa hiệu chuẩn. Demo đi bộ dùng mô hình vật lý độc lập trên sàn phẳng. Đi bộ và kẹp chai vẫn là hai cảnh riêng. Chưa tích hợp nhận diện, điều hướng hoặc SDK robot thật.
+Hai demo camera đặt tư thế trực tiếp, không chạy physics cho chai và bàn. Camera chưa hiệu chuẩn. Demo đi bộ dùng mô hình vật lý độc lập trên sàn phẳng. Các demo walk và manipulation vẫn chạy độc lập bên cạnh chế độ integrated. Chưa tích hợp nhận diện, điều hướng hoặc SDK robot thật.
 
 ## Xử lý lỗi
 

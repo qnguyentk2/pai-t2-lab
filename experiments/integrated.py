@@ -1,0 +1,204 @@
+"""Manual controls and an open-loop regression sequence for a known table layout."""
+
+import time
+
+import glfw
+import mujoco as mj
+import numpy as np
+import torch
+
+from pai_lab.camera import camera_views, draw
+from pai_lab.integrated import Integrated
+from pai_lab.sensors import Monitor, contact_loads
+from pai_lab.viewer import window
+
+
+def trial(robot):
+    """Yield one label per 20 ms policy tick. No object pose or sensor feedback sets commands."""
+    robot.reset()
+    if not np.isclose(robot.dt, 0.02):
+        raise ValueError("Timed trial requires 50 Hz")
+    for tick in range(660):
+        robot.reach = np.clip((tick - 180) / 90, 0, 1)
+        robot.grip = (
+            np.clip((tick - 420) * 0.02, 0, 0.62)
+            if tick < 560
+            else max(0, 0.62 - (tick - 560) * 0.02)
+        )
+        robot.lift = np.clip((tick - 470) * 0.006, 0, 0.27)
+        robot.step(0.5 if 100 <= tick < 275 else 0.0)
+        yield next(
+            label
+            for stop, label in (
+                (100, "Stand"),
+                (180, "Walk"),
+                (275, "Approach"),
+                (420, "Settle"),
+                (470, "Close"),
+                (515, "Lift"),
+                (560, "Hold"),
+                (660, "Release"),
+            )
+            if tick < stop
+        )
+
+
+def check(robot):
+    m, d = robot.model, robot.data
+    minimum = float("inf")
+    held = 0
+    for phase in trial(robot):
+        minimum = min(minimum, d.qpos[2])
+        if phase == "Stand":
+            start_x = d.qpos[0]
+            initial = d.body("bottle").xpos[2]
+        if phase == "Hold":
+            loads = contact_loads(m, d)
+            rise = d.body("bottle").xpos[2] - initial
+            if (
+                rise > 0.08
+                and all(loads.get(("bottle", f"right_link{i}"), 0) > 0 for i in (3, 4))
+                and ("bottle", "world") not in loads
+            ):
+                held += 1
+    table = m.geom("table").id
+    wall = m.geom("bottle_wall").id
+    landed = any({c.geom1, c.geom2} == {wall, table} for c in d.contact if c.efc_address >= 0)
+    dx = d.qpos[0] - start_x
+    print(
+        f"Walk {dx:.3f} m | min base z {minimum:.3f} m | end hold rise {rise:.3f} m | held {held}/45 | on table {landed}"
+    )
+    if not (dx > 1.5 and minimum > 0.8 and held >= 35 and landed and np.isfinite(d.qpos).all()):
+        raise RuntimeError("Integrated trial outside fixture bounds")
+
+
+def manual(robot, held):
+    def axis(positive, negative):
+        return int(held(positive)) - int(held(negative))
+
+    robot.grip = np.clip(robot.grip + 0.02 * axis(glfw.KEY_C, glfw.KEY_O), 0, 0.62)
+    robot.reach = np.clip(robot.reach + axis(glfw.KEY_E, glfw.KEY_Q) / 90, 0, 1)
+    robot.lift = np.clip(robot.lift + 0.006 * axis(glfw.KEY_U, glfw.KEY_J), -0.04, 0.32)
+    robot.head = np.clip(
+        robot.head
+        + 0.016
+        * np.array([axis(glfw.KEY_LEFT, glfw.KEY_RIGHT), axis(glfw.KEY_DOWN, glfw.KEY_UP)]),
+        [-1.09, -0.31],
+        [1.09, 0.40],
+    )
+    robot.step(
+        0.5 * held(glfw.KEY_W) - 0.2 * held(glfw.KEY_S), 0.45 * axis(glfw.KEY_A, glfw.KEY_D)
+    )
+
+
+class Display:
+    def __init__(self, m):
+        self.monitor = Monitor(m)
+        self.views = camera_views(m)
+        # mj_forward in the camera grid must not change the physics solver state.
+        self.snapshot = mj.MjData(m)
+
+    def render(self, robot, view, w, h, mode, phase):
+        win, ctx, scene, opt = view
+        m, d = robot.model, robot.data
+        cam = self.views[0]
+        cam.lookat[:] = [d.qpos[0] + 0.35, d.qpos[1], 0.8]
+        cam.distance, cam.azimuth, cam.elevation = 2.5, 135, -16
+        if mode == 2:
+            self.snapshot.qpos[:] = d.qpos
+            draw(
+                m,
+                self.snapshot,
+                self.views,
+                ctx,
+                scene,
+                opt,
+                w,
+                h,
+                caption=f"{phase}   {d.time:.1f}s\n1 Overview   3 Hand\nT Demo   R Reset",
+            )
+            return
+        if mode == 3:
+            cam.lookat[:] = d.body("right_wrist_roll_link").xpos + [0.16, 0, 0.03]
+            cam.distance, cam.azimuth, cam.elevation = 0.86, 138, -25
+        area = mj.MjrRect(365, 0, w - 365, h)
+        mj.mjv_updateScene(m, d, opt, None, cam, mj.mjtCatBit.mjCAT_ALL, scene)
+        mj.mjr_render(area, scene, ctx)
+        rise = (d.body("bottle").xpos[2] - 0.92) * 100
+        mj.mjr_overlay(
+            0,
+            0,
+            area,
+            f"{phase}   |   Bottle rise {rise:+.1f} cm\n1 Overview    2 Cameras    3 Hand",
+            "",
+            ctx,
+        )
+        mj.mjr_overlay(
+            0,
+            2,
+            area,
+            "T Demo    R Reset    Space Pause    Esc Exit\nW/S Move   A/D Turn   Arrows Look\nE/Q Reach   C/O Grip   U/J Lift",
+            "",
+            ctx,
+        )
+        self.monitor.draw(win, d, ctx, w, h)
+
+
+def main(headless=False):
+    torch.set_num_threads(1)
+    robot = Integrated()
+    if headless:
+        check(robot)
+        return
+    with window(robot.model, "T2 integrated lab", 1340, 700) as view:
+        win = view[0]
+        display = Display(robot.model)
+        mode = 1
+        demo = None
+        phase = "Manual"
+        paused = False
+        fallen = False
+
+        def on_key(win, key, scancode, action, mods):
+            nonlocal mode, demo, phase, paused, fallen
+            if action != glfw.PRESS:
+                return
+            if key == glfw.KEY_ESCAPE:
+                glfw.set_window_should_close(win, True)
+            elif key in (glfw.KEY_1, glfw.KEY_2, glfw.KEY_3):
+                mode = key - glfw.KEY_0
+            elif key == glfw.KEY_SPACE:
+                paused = not paused
+            elif key in (glfw.KEY_R, glfw.KEY_T):
+                paused = fallen = False
+                display.monitor.previous = None
+                if key == glfw.KEY_T:
+                    demo = trial(robot)
+                else:
+                    robot.reset()
+                    demo = None
+                    phase = "Manual"
+
+        glfw.set_key_callback(win, on_key)
+
+        def held(key):
+            return glfw.get_key(win, key) == glfw.PRESS
+
+        while not glfw.window_should_close(win):
+            start = time.monotonic()
+            glfw.poll_events()
+            if not (paused or fallen):
+                if demo is not None:
+                    phase = next(demo, None)
+                    if phase is None:
+                        demo = None
+                        phase = "Manual"
+                else:
+                    manual(robot, held)
+                fallen = robot.data.qpos[2] < 0.5 or not np.isfinite(robot.data.qpos).all()
+            w, h = glfw.get_framebuffer_size(win)
+            if w >= 600 and h >= 360:
+                label = "Fall - R to reset" if fallen else "Paused" if paused else phase
+                display.render(robot, view, w, h, mode, label)
+                glfw.swap_buffers(win)
+            time.sleep(max(0, robot.dt - (time.monotonic() - start)))

@@ -49,6 +49,40 @@ def build():
                     condim="4",
                     solref=".004 1",
                 )
+    add_table(world)
+    return mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
+
+
+class Bench:
+    def __init__(self):
+        self.m = build()
+        self.d = mj.MjData(self.m)
+        self.reset()
+
+    def reset(self):
+        m, d = self.m, self.d
+        mj.mj_resetData(m, d)
+        for key, value in [
+            ("left_shoulder_roll_joint", -1.32),
+            ("right_shoulder_roll_joint", 1.515),
+            ("right_elbow_yaw_joint", 1.57),
+        ]:
+            d.joint(key).qpos[0] = value
+            d.actuator(key).ctrl[0] = value
+        self.grip = 0.0
+        self.lift = 0.0
+        mj.mj_forward(m, d)
+
+    def step(self, close=0, up=0):
+        self.grip = np.clip(self.grip + 0.01 * close, 0, 0.62)
+        self.lift = np.clip(self.lift + 0.003 * up, -0.04, 0.32)
+        for i, sign in enumerate(SIGNS, 1):
+            self.d.actuator("right_joint" + str(i)).ctrl[0] = sign * self.grip
+        self.d.actuator("right_elbow_yaw_joint").ctrl[0] = 1.57 + self.lift
+        mj.mj_step(self.m, self.d, nstep=10)
+
+
+def add_table(world):
     ET.SubElement(
         world,
         "geom",
@@ -91,33 +125,3 @@ def build():
         mass=".01",
         rgba=".95 .2 .06 1",
     )
-    return mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
-
-
-class Bench:
-    def __init__(self):
-        self.m = build()
-        self.d = mj.MjData(self.m)
-        self.reset()
-
-    def reset(self):
-        m, d = self.m, self.d
-        mj.mj_resetData(m, d)
-        for key, value in [
-            ("left_shoulder_roll_joint", -1.32),
-            ("right_shoulder_roll_joint", 1.515),
-            ("right_elbow_yaw_joint", 1.57),
-        ]:
-            d.joint(key).qpos[0] = value
-            d.actuator(key).ctrl[0] = value
-        self.grip = 0.0
-        self.lift = 0.0
-        mj.mj_forward(m, d)
-
-    def step(self, close=0, up=0):
-        self.grip = np.clip(self.grip + 0.01 * close, 0, 0.62)
-        self.lift = np.clip(self.lift + 0.003 * up, -0.04, 0.32)
-        for i, sign in enumerate(SIGNS, 1):
-            self.d.actuator("right_joint" + str(i)).ctrl[0] = sign * self.grip
-        self.d.actuator("right_elbow_yaw_joint").ctrl[0] = 1.57 + self.lift
-        mj.mj_step(self.m, self.d, nstep=10)

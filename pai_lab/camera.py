@@ -14,6 +14,14 @@ def setup(*, pov=False):
     root = ET.parse(path).getroot()
     compiler = root.find("compiler")
     compiler.set("meshdir", (path.parent / compiler.get("meshdir", "meshes")).as_posix())
+    attach_cameras(root, pov=pov)
+    add_bottle_table(root)
+    model = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
+    data = mj.MjData(model)
+    return model, data, camera_views(model)
+
+
+def attach_cameras(root, *, pov=False):
     head = root.find(".//body[@name='head_pitch_link']")
     # Approximate optical center, forward +X, image right -Y, up +Z.
     ET.SubElement(
@@ -42,9 +50,9 @@ def setup(*, pov=False):
             xyaxes=f"{sign} 0 0 0 {sign * 0.28} 1",
             fovy="80",
         )
-    add_bottle_table(root)
-    model = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
-    data = mj.MjData(model)
+
+
+def camera_views(model):
     outer = mj.MjvCamera()
     outer.lookat[:] = [0.62, 0, 0.78]
     outer.distance, outer.azimuth, outer.elevation = 2.7, 117, -19
@@ -54,7 +62,7 @@ def setup(*, pov=False):
         cam.type = mj.mjtCamera.mjCAMERA_FIXED
         cam.fixedcamid = model.camera(name).id
         cameras.append(cam)
-    return model, data, cameras
+    return cameras
 
 
 def pose(data, yaw=0, pitch=0.30, bend=1.94):
@@ -82,7 +90,7 @@ def depth_map(z, model):
     return color, meters
 
 
-def draw(model, data, cameras, context, scene, opt, w, h):
+def draw(model, data, cameras, context, scene, opt, w, h, *, caption=None):
     context.readDepthMap = mj.mjtDepthMap.mjDEPTH_ZEROFAR
     mj.mj_forward(model, data)
     rect = mj.MjrRect
@@ -121,7 +129,18 @@ def draw(model, data, cameras, context, scene, opt, w, h):
             mj.mjr_readPixels(None, z, area, context)
             rgb, d = depth_map(z, model)
             target = box(col, 1)
-            mj.mjr_drawPixels(rgb.ravel(), None, target, context)
+            # A prior full-window render leaves depth values behind this 2D overlay.
+            from OpenGL import GL
+
+            GL.glPushAttrib(GL.GL_ENABLE_BIT | GL.GL_PIXEL_MODE_BIT)
+            try:
+                GL.glDisable(GL.GL_DEPTH_TEST)
+                GL.glDisable(GL.GL_SCISSOR_TEST)
+                GL.glDisable(GL.GL_LIGHTING)
+                GL.glWindowPos2i(target.left, target.bottom)
+                GL.glDrawPixels(a, b, GL.GL_RGB, GL.GL_UNSIGNED_BYTE, rgb)
+            finally:
+                GL.glPopAttrib()
             center = d[b // 2, a // 2]
             value = f"{center:.2f} m" if 0.5 <= center <= 6 else "--"
             label(target, title + " depth | " + value)
@@ -133,7 +152,8 @@ def draw(model, data, cameras, context, scene, opt, w, h):
     panel = box(0, 1)
     label(
         panel,
-        "T2   /   CAMERA LAB\n\nArrows    Look\nA / D       Elbows\nR             Reset\nEsc          Exit\n\nDepth at crosshair",
+        caption
+        or "T2   /   CAMERA LAB\n\nArrows    Look\nA / D       Elbows\nR             Reset\nEsc          Exit\n\nDepth at crosshair",
     )
     for i in range(64):
         x = panel.left + i * a // 64
