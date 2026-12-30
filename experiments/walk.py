@@ -12,6 +12,7 @@ import torch
 from pai_lab import ROOT
 from pai_lab.integrity import LOCK
 from pai_lab.locomotion import Locomotion
+from pai_lab.sensors import Monitor
 from pai_lab.viewer import window
 
 
@@ -69,10 +70,11 @@ def record(result):
         raise RuntimeError("Outside lab smoke-test bounds; inspect log.")
 
 
-def main(headless=False):
+def main(headless=False, *, sensors=False):
     torch.set_num_threads(1)
     robot = Locomotion()
     m, d = robot.model, robot.data
+    monitor = Monitor(m) if sensors else None
     with nullcontext() if headless else window(m, "T2 locomotion", 1100, 690) as view:
         if view:
             win, ctx, scene, opt = view
@@ -113,7 +115,8 @@ def main(headless=False):
             if view:
                 w, h = glfw.get_framebuffer_size(win)
                 if w and h:
-                    area = mj.MjrRect(0, 0, w, h)
+                    offset = 365 if monitor else 0
+                    area = mj.MjrRect(offset, 0, max(1,w-offset), h)
                     cam.lookat[:] = [d.qpos[0] + 0.22, d.qpos[1], 0.78]
                     mj.mjv_updateScene(m, d, opt, None, cam, mj.mjtCatBit.mjCAT_ALL, scene)
                     mj.mjr_render(area, scene, ctx)
@@ -133,5 +136,7 @@ def main(headless=False):
                         "",
                         ctx,
                     )
+                    if monitor:
+                        monitor.draw(win, d, ctx, w, h)
                     glfw.swap_buffers(win)
                 time.sleep(max(0.0, robot.dt - (time.monotonic() - now)))

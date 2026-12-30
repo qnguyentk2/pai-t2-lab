@@ -1,6 +1,7 @@
 import unittest
 
 from pai_lab.manipulation import BASE, Bench
+from pai_lab.sensors import Monitor, contact_loads
 
 
 @unittest.skipUnless(BASE.exists(), "Run python -m tools.setup_gripper first")
@@ -33,6 +34,11 @@ class TestGrasp(unittest.TestCase):
         self.assertNotIn("table", contacts())
         self.assertTrue({"right_link3_collision", "right_link4_collision"} <= contacts())
         print("Lift (cm):", round(100 * (height() - z), 2))
+        loads = contact_loads(b.m, b.d)
+        for i in (3, 4):
+            self.assertGreater(loads[("bottle", f"right_link{i}")], 0)
+        panel = Monitor(b.m)
+        self.assertTrue(any("Bottle contact" in row for row in panel.lines(b.d)))
         run(90, close=-1)
         run(80)
         self.assertIn("table", contacts())

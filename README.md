@@ -78,7 +78,13 @@ Giữ phần tải thư viện ở tools. Đặt mã dùng chung trong pai_lab v
 
 Smoke chạy trên sàn phẳng. Trong 2 giây đầu robot đứng, sau đó nhận lệnh 0,5 m/s trong 4 giây và vận tốc 0 trong 3 giây. Mỗi lần hoàn thành ghi một file logs/walk-*.json theo UTC với phiên bản, commit và kết quả. Mốc Linux tham khảo là 1,9746 m khi đi và 0,2177 m sau lệnh dừng. Chênh lệch sau lệnh dừng là độ dời theo trục X trong 3 giây. Ngưỡng smoke do lab chọn để phát hiện hồi quy, không phải tiêu chí nghiệm thu hay bảo đảm an toàn.
 
-Hai demo camera đặt tư thế trực tiếp, không chạy physics cho chai và bàn. Camera chưa hiệu chuẩn. Demo đi bộ dùng mô hình vật lý độc lập trên sàn phẳng. Chưa kết hợp cảm biến với đi bộ, gripper, nhận diện, điều hướng hoặc SDK robot thật.
+### Theo dõi cảm biến
+
+- `.\lab.cmd sensors` mở bài đi bộ kèm bảng dữ liệu. Sau 9 giây mô phỏng, dùng W/S và A/D để di chuyển và xoay. Gyro (rad/s) và vận tốc (m/s) dùng trục của IMU. Gia tốc (m/s²) ước tính từ thay đổi vận tốc trong hệ tọa độ thế giới giữa hai khung hình. Khi đứng yên, giá trị này gần 0. Đây không phải tín hiệu trực tiếp từ accelerometer.
+- Để xem gripper, chạy `.\.venv\Scripts\python.exe -m tools.setup_gripper` một lần rồi chạy `.\lab.cmd sensors --gripper`. Giữ C để kẹp, W để nâng, S để hạ và O để mở. F3/F4 là tổng lực pháp tuyến mô phỏng giữa chai và từng ngón phải (N). Bài này cố định thân robot và không có IMU.
+- Page Up / Page Down đổi nhóm khớp. Bảng hiển thị góc (độ), vận tốc góc (rad/s), mô-men do actuator tác dụng (N·m) và số cặp vật thể đang chịu lực tiếp xúc. R đặt lại, Esc thoát. Cả hai chế độ dùng dữ liệu mô phỏng, chưa hiệu chuẩn với robot thật.
+
+Hai demo camera đặt tư thế trực tiếp, không chạy physics cho chai và bàn. Camera chưa hiệu chuẩn. Demo đi bộ dùng mô hình vật lý độc lập trên sàn phẳng. Đi bộ và kẹp chai vẫn là hai cảnh riêng. Chưa tích hợp nhận diện, điều hướng hoặc SDK robot thật.
 
 ## Xử lý lỗi
 
