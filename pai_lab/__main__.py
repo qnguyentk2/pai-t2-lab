@@ -18,11 +18,15 @@ def main():
             "smoke",
             "sensors",
             "manipulation",
+            "integrated",
         ],
     )
 
     parser.add_argument("--gripper", action="store_true", help="Monitor the JZ bench with sensors")
+    parser.add_argument("--test", action="store_true", help="Run integrated trial without a window")
     args = parser.parse_args()
+    if args.test and args.action != "integrated":
+        parser.error("--test requires integrated")
     action = args.action
     if args.gripper and action != "sensors":
         parser.error("--gripper requires sensors")
@@ -50,6 +54,11 @@ def main():
             "31 actuators | 4 cameras | "
             "vendor files verified"
         )
+
+    elif action == "integrated":
+        from experiments.integrated import main as integrated
+
+        integrated(headless=args.test)
 
     elif action == "sensors":
         if args.gripper:
