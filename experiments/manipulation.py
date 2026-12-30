@@ -6,17 +6,20 @@ import glfw
 import mujoco as mj
 
 from pai_lab.manipulation import Bench
+from pai_lab.sensors import Monitor
 from pai_lab.viewer import window
 
 
-def draw(bench, ctx, scene, opt, width, height):
+def draw(bench, ctx, scene, opt, width, height, *, sensors=False):
     m, d = bench.m, bench.d
     mj.mj_forward(m, d)
-    split = width * 2 // 5
+    split = 365 if sensors else width * 2 // 5
     for left, w, center, distance, azimuth, elevation in (
         (0, split, (0.20, -0.1, 0.9), 2.15, 135, -18),
         (split, width - split, (0.54, -0.176, 1.01), 0.73, 142, -28),
     ):
+        if sensors and not left:
+            continue
         cam = mj.MjvCamera()
         cam.lookat[:] = center
         cam.distance, cam.azimuth, cam.elevation = distance, azimuth, elevation
@@ -38,8 +41,9 @@ def draw(bench, ctx, scene, opt, width, height):
             mj.mjr_overlay(0, 0, area, "T2  /  JZ gripper    |    Fixed base", "", ctx)
 
 
-def main():
+def main(*, sensors=False):
     bench = Bench()
+    monitor = Monitor(bench.m) if sensors else None
     with window(bench.m, "T2 manipulation", 1200, 680) as (win, ctx, scene, opt):
 
         def held(key):
@@ -64,7 +68,9 @@ def main():
                 lag -= 0.01
             w, h = glfw.get_framebuffer_size(win)
             if w and h:
-                draw(bench, ctx, scene, opt, w, h)
+                draw(bench, ctx, scene, opt, w, h, sensors=sensors)
+                if monitor:
+                    monitor.draw(win, bench.d, ctx, w, h)
                 glfw.swap_buffers(win)
             else:
                 glfw.wait_events_timeout(0.1)

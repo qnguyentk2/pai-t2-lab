@@ -16,11 +16,16 @@ def main():
             "cameras",
             "walk",
             "smoke",
+            "sensors",
             "manipulation",
         ],
     )
 
-    action = parser.parse_args().action
+    parser.add_argument("--gripper", action="store_true", help="Monitor the JZ bench with sensors")
+    args = parser.parse_args()
+    action = args.action
+    if args.gripper and action != "sensors":
+        parser.error("--gripper requires sensors")
 
     if action in ("doctor", "pov", "cameras"):
         verify_all()
@@ -45,6 +50,13 @@ def main():
             "31 actuators | 4 cameras | "
             "vendor files verified"
         )
+
+    elif action == "sensors":
+        if args.gripper:
+            from experiments.manipulation import main as monitor
+        else:
+            from experiments.walk import main as monitor
+        monitor(sensors=True)
 
     elif action == "manipulation":
         from experiments.manipulation import main as manipulate
