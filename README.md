@@ -98,3 +98,9 @@ MUJOCO_GL=egl .venv/bin/python -m tools.render_check
 ```
 
 Chỉ dùng EGL cho kiểm thử ngoài màn hình. Với cửa sổ tương tác cần desktop có OpenGL.
+
+## License / Giấy phép
+
+The original code and documentation in this repository are available under the [MIT License](LICENSE). Third-party dependencies, robot assets and pretrained model weights are downloaded separately and remain subject to their own terms.
+
+Giấy phép [MIT](LICENSE) áp dụng cho mã nguồn và tài liệu do dự án này tạo ra. Thư viện, tài nguyên robot và trọng số mô hình tải riêng tuân theo điều khoản của từng nhà cung cấp.
