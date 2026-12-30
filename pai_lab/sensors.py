@@ -38,6 +38,7 @@ class Monitor:
             model.sensor(i).name for i in range(model.nsensor)
         }
         self.gripper = any(model.joint(j).name == "right_joint1" for j in self.joints)
+        self.bottle = any(model.body(i).name == "bottle" for i in range(model.nbody))
         self.start = 0
         self.last_key = 0
         self.previous = None
@@ -65,14 +66,11 @@ class Monitor:
         lines = [f"T2   /   SENSORS      {data.time:.2f} s", *self.imu(data)]
         loads = contact_loads(self.model, data)
         if self.gripper:
-            force = [loads.get(("bottle", f"right_link{i}"), 0.0) for i in (3, 4)]
             angle = math.degrees(data.joint("right_joint1").qpos[0])
-            lines.extend(
-                [
-                    f"R finger 1   {angle:.1f} deg",
-                    f"Bottle contact N   F3 {force[0]:.2f}   F4 {force[1]:.2f}",
-                ]
-            )
+            lines.append(f"R finger 1   {angle:.1f} deg")
+            if self.bottle:
+                force = [loads.get(("bottle", f"right_link{i}"), 0) for i in (3, 4)]
+                lines.append(f"Bottle contact N   F3 {force[0]:.2f}   F4 {force[1]:.2f}")
         if not self.gripper or self.has_imu:
             sides = [
                 sum(
@@ -82,7 +80,7 @@ class Monitor:
                 )
                 for side in ("left_", "right_")
             ]
-            lines.append(f"Floor N     L {sides[0]:.1f}    R {sides[1]:.1f}")
+            lines.append(f"World N     L {sides[0]:.1f}    R {sides[1]:.1f}")
         lines.append(f"Loaded body pairs   {len(loads)}")
         stop = min(self.start + rows, len(self.joints))
         lines.extend(

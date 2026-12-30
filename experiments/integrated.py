@@ -148,6 +148,16 @@ class Display:
         cam = self.views[0]
         cam.lookat[:] = [d.qpos[0] + 0.35, d.qpos[1], 0.8]
         cam.distance, cam.azimuth, cam.elevation = 2.5, 135, -16
+        home = robot.room is not None
+        if home:
+            opt.geomgroup[4] = opt.geomgroup[5] = int(mode != 1)
+            cam.lookat[:] = [*d.qpos[:2], 0.55]
+            cam.distance, cam.azimuth, cam.elevation = 4.2, 90, -73
+            if mode == 2:
+                cam.lookat[2] = 0.84
+                cam.distance, cam.azimuth, cam.elevation = 1.96, 110, -39
+            if m.nlight > 1 and m.light_type[0] == mj.mjtLightType.mjLIGHT_DIRECTIONAL:
+                m.light_active[0] = mode != 1
         if mode == 2:
             self.snapshot.qpos[:] = d.qpos
             draw(
@@ -159,7 +169,9 @@ class Display:
                 opt,
                 w,
                 h,
-                caption=f"{phase}   {d.time:.1f}s\n1 Overview   3 Hand\nG Guide   R Reset",
+                caption=f"{phase}   1 Walk   3 Hand   R Reset"
+                if home
+                else f"{phase}   {d.time:.1f}s\n1 Overview   3 Hand\nG Guide   R Reset",
             )
             return
         if mode == 3:
@@ -168,12 +180,18 @@ class Display:
         area = mj.MjrRect(365, 0, w - 365, h)
         mj.mjv_updateScene(m, d, opt, None, cam, mj.mjtCatBit.mjCAT_ALL, scene)
         mj.mjr_render(area, scene, ctx)
-        rise = (d.body("bottle").xpos[2] - 0.92) * 100
+        if home:
+            status = f"Home | {phase}    1 Walk    2 Cameras    3 Hand"
+        else:
+            rise = (d.body("bottle").xpos[2] - 0.92) * 100
+            status = (
+                f"{phase}   |   Bottle rise {rise:+.1f} cm\n1 Overview    2 Cameras    3 Hand"
+            )
         mj.mjr_overlay(
             0,
             0,
             area,
-            f"{phase}   |   Bottle rise {rise:+.1f} cm\n1 Overview    2 Cameras    3 Hand",
+            status,
             "",
             ctx,
         )
@@ -181,23 +199,26 @@ class Display:
             0,
             2,
             area,
-            "G Guide    T Demo    R Reset    Space Pause    Esc Exit\nW/S Move   A/D Turn   Arrows Look\nE/Q Reach   C/O Grip   U/J Lift",
+            "W/S Move   A/D Turn   R Reset   Space Pause   Esc Exit\nF Fridge   Z/X/V/B Doors   Arrows Look\nE/Q Reach   C/O Grip   U/J Lift"
+            if home
+            else "G Guide    T Demo    R Reset    Space Pause    Esc Exit\nW/S Move   A/D Turn   Arrows Look\nE/Q Reach   C/O Grip   U/J Lift",
             "",
             ctx,
         )
         self.monitor.draw(win, d, ctx, w, h)
 
 
-def main(headless=False):
+def main(headless=False, *, room=None, mode=1):
+    from experiments.home import check_walk, toggle
+
     torch.set_num_threads(1)
-    robot = Integrated()
+    robot = Integrated(room)
     if headless:
-        check(robot)
+        (check_walk if room else check)(robot)
         return
     with window(robot.model, "T2 integrated lab", 1340, 700) as view:
         win = view[0]
         display = Display(robot.model)
-        mode = 1
         demo = None
         guide = None
         phase = "Manual"
@@ -214,6 +235,8 @@ def main(headless=False):
                 mode = key - glfw.KEY_0
             elif key == glfw.KEY_SPACE:
                 paused = not paused
+            elif room and key != glfw.KEY_R:
+                toggle(robot, key)
             elif key in (glfw.KEY_ENTER, glfw.KEY_KP_ENTER):
                 if guide and not paused and not fallen:
                     guide.advance()

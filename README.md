@@ -153,3 +153,42 @@ Chỉ dùng EGL cho kiểm thử ngoài màn hình. Với cửa sổ tương tá
 The original code and documentation in this repository are available under the [MIT License](LICENSE). Third-party dependencies, robot assets and pretrained model weights are downloaded separately and remain subject to their own terms.
 
 Giấy phép [MIT](LICENSE) áp dụng cho mã nguồn và tài liệu do dự án này tạo ra. Thư viện, tài nguyên robot và trọng số mô hình tải riêng tuân theo điều khoản của từng nhà cung cấp.
+
+## Môi trường riêng và điều khiển thủ công
+
+Chế độ home chạy T2 với bộ kẹp JZ và bộ điều khiển đi bộ trong cùng một mô phỏng.
+Sau khi cài JZ, cài gói cảnh tin cậy vào môi trường Python của lab. Đây là phần tùy chọn. Các lệnh lab khác không cần gói này.
+Gói cung cấp hàm `pai_homelab.scene_path()` trả về đường dẫn tới MJCF. Ví dụ cài từ thư mục mã nguồn riêng
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --no-build-isolation --no-deps "D:\Scenes\HomeLab"
+```
+
+Có thể bỏ qua bước cài gói nếu dùng --scene với một tệp MJCF tự chứa và cấu hình JSON cùng tên.
+Trong home.json, đặt mảng spawn gồm x, y (mét) và góc hướng (độ). Góc 0 hướng về +X.
+Chọn sàn phẳng ở z bằng 0, có khoảng trống trước mặt. Ví dụ cho một phòng trống ở gốc tọa độ
+
+```json
+{"spawn":[0,0,0]}
+```
+
+```powershell
+.\lab.cmd home --test
+.\lab.cmd home
+.\lab.cmd home --cameras
+.\lab.cmd home --scene D:\Scenes\room.xml --spawn 0 0 90
+```
+
+--scene ưu tiên hơn biến PAI_HOME_XML, sau đó mới dùng package đã cài. Lab không tự tìm thư mục cạnh repo.
+--spawn thay thế cấu hình trong tệp JSON cùng tên. --test chạy mô phỏng đứng, tiến và dừng trong 5,6 giây.
+Bài thử chỉ kiểm tra độ cao thân và quãng tiến, không chứng minh tránh được vật cản.
+
+- 1 mở góc theo robot kèm cảm biến (--walk và --sensors). 2 mở cụm camera (--cameras). 3 mở góc tay phải (--manipulation).
+- W/S tiến lùi, A/D quay, mũi tên nhìn, E/Q vươn/thu tay, C/O kẹp/mở, U/J nâng/hạ.
+- F điều khiển actuator fridge. Z/X/V/B điều khiển door1 đến door4 nếu hiện diện. Đây là lệnh trực tiếp vào cảnh.
+- Space tạm dừng, R đặt lại, Esc thoát. G và T chỉ dùng trong lab có bàn và chai.
+
+Chỉ nạp MJCF cục bộ tin cậy, tự chứa, dùng radian. Bộ nạp ghép worldbody, asset, actuator, visual và statistic vào T2.
+Thông số solver và timestep lấy từ robot. Cảnh phải có sàn riêng, tên không trùng robot. Nhóm 3 dành cho va chạm ẩn.
+Nhóm 4 và 5 dành cho tường cao và trần, ẩn ở góc 1. Không hỗ trợ include, mesh ngoài, default hay plugin của cảnh.
+World N gồm tiếp xúc với mọi vật tĩnh gắn vào world. Đế, tay và kẹp dùng vật lý, không có tự động tránh vật cản.
