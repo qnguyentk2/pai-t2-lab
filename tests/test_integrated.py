@@ -38,3 +38,30 @@ class TestIntegrated(unittest.TestCase):
         manual(robot, lambda key: False)
         robot.step.assert_called_with(0.0, 0.0)
         self.assertEqual(robot.grip, 0.02)
+
+    def test_guided_pick(self):
+        from experiments.integrated import Guided
+
+        torch.set_num_threads(1)
+        robot = Integrated()
+        guide = Guided(robot)
+        for tick in (420, 470, 560):
+            for _ in range(660):
+                guide.step()
+                if guide.waiting:
+                    break
+            self.assertTrue(guide.waiting)
+            self.assertFalse(guide.failed, guide.label)
+            self.assertAlmostEqual(robot.data.time, tick * robot.dt)
+            print(guide.label, robot.data.body("bottle").xpos[2])
+            pose = robot.data.qpos.copy()
+            for _ in range(30):
+                guide.step()
+            np.testing.assert_array_equal(pose, robot.data.qpos)
+            self.assertAlmostEqual(robot.data.time, tick * robot.dt)
+            guide.advance()
+            guide.advance()
+        for _ in range(101):
+            guide.step()
+        self.assertTrue(guide.done)
+        self.assertAlmostEqual(robot.data.body("bottle").xpos[2], 0.92, delta=0.01)

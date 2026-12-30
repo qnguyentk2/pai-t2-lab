@@ -43,6 +43,50 @@ def trial(robot):
         )
 
 
+class Guided:
+    """Run the same trial in segments. Waiting never advances the physics clock."""
+
+    def __init__(self, robot):
+        self.robot = robot
+        self.sequence = trial(robot)
+        self.waiting = False
+        self.failed = False
+        self.done = False
+        self.label = "Approach"
+
+    def advance(self):
+        if self.waiting and not self.failed:
+            self.waiting = False
+
+    def step(self):
+        if self.waiting or self.done:
+            return
+        phase = next(self.sequence, None)
+        if phase is None:
+            self.done = True
+            return
+        self.label = phase
+        # Stop after the last tick of each phase, before the next command.
+        tick = round(self.robot.data.time / self.robot.dt)
+        if tick == 420:
+            self.waiting = True
+            self.label = "Enter: close fingers"
+        elif tick in (470, 560):
+            self.waiting = True
+            m, d = self.robot.model, self.robot.data
+            loads = contact_loads(m, d)
+            if not all(loads.get(("bottle", f"right_link{i}"), 0) > 0 for i in (3, 4)):
+                self.failed = True
+                self.label = "Grip missed - G: retry"
+            elif tick == 470:
+                self.label = "Grip OK - Enter: lift"
+            elif ("bottle", "world") in loads or d.body("bottle").xpos[2] < 1.0:
+                self.failed = True
+                self.label = "Lift missed - G: retry"
+            else:
+                self.label = "Lift OK - Enter: release"
+
+
 def check(robot):
     m, d = robot.model, robot.data
     minimum = float("inf")
@@ -115,7 +159,7 @@ class Display:
                 opt,
                 w,
                 h,
-                caption=f"{phase}   {d.time:.1f}s\n1 Overview   3 Hand\nT Demo   R Reset",
+                caption=f"{phase}   {d.time:.1f}s\n1 Overview   3 Hand\nG Guide   R Reset",
             )
             return
         if mode == 3:
@@ -137,7 +181,7 @@ class Display:
             0,
             2,
             area,
-            "T Demo    R Reset    Space Pause    Esc Exit\nW/S Move   A/D Turn   Arrows Look\nE/Q Reach   C/O Grip   U/J Lift",
+            "G Guide    T Demo    R Reset    Space Pause    Esc Exit\nW/S Move   A/D Turn   Arrows Look\nE/Q Reach   C/O Grip   U/J Lift",
             "",
             ctx,
         )
@@ -155,12 +199,13 @@ def main(headless=False):
         display = Display(robot.model)
         mode = 1
         demo = None
+        guide = None
         phase = "Manual"
         paused = False
         fallen = False
 
         def on_key(win, key, scancode, action, mods):
-            nonlocal mode, demo, phase, paused, fallen
+            nonlocal mode, demo, guide, phase, paused, fallen
             if action != glfw.PRESS:
                 return
             if key == glfw.KEY_ESCAPE:
@@ -169,10 +214,18 @@ def main(headless=False):
                 mode = key - glfw.KEY_0
             elif key == glfw.KEY_SPACE:
                 paused = not paused
-            elif key in (glfw.KEY_R, glfw.KEY_T):
+            elif key in (glfw.KEY_ENTER, glfw.KEY_KP_ENTER):
+                if guide and not paused and not fallen:
+                    guide.advance()
+            elif key in (glfw.KEY_R, glfw.KEY_T, glfw.KEY_G):
+                guide = None
+                demo = None
                 paused = fallen = False
                 display.monitor.previous = None
-                if key == glfw.KEY_T:
+                if key == glfw.KEY_G:
+                    guide = Guided(robot)
+                    mode = 1
+                elif key == glfw.KEY_T:
                     demo = trial(robot)
                 else:
                     robot.reset()
@@ -188,7 +241,16 @@ def main(headless=False):
             start = time.monotonic()
             glfw.poll_events()
             if not (paused or fallen):
-                if demo is not None:
+                if guide is not None:
+                    was_waiting = guide.waiting
+                    guide.step()
+                    if guide.waiting and not was_waiting:
+                        mode = 3
+                    phase = guide.label
+                    if guide.done:
+                        guide = None
+                        phase = "Manual"
+                elif demo is not None:
                     phase = next(demo, None)
                     if phase is None:
                         demo = None

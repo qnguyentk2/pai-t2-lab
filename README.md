@@ -40,6 +40,16 @@ Sau khi cài lab, chạy các lệnh sau từ thư mục repo. Lệnh đầu ch�
 
 Trên Linux dùng `.venv/bin/python -m tools.setup_gripper` và `.venv/bin/python -m pai_lab integrated`. Thêm `--test` để kiểm tra không cần cửa sổ.
 
+**Lần đầu, nhấn G để tập lấy chai từng bước.** Robot đặt lại cảnh, đi đến bàn theo đường mẫu rồi chuyển sang góc cận cảnh. Mô phỏng dừng ở mỗi bước, bạn có thể quan sát bao lâu tùy ý. Chỉ nhấn Enter khi thấy lời nhắc.
+
+| Lời nhắc | Nhấn Enter để |
+|---|---|
+| Enter: close fingers | Khép hai ngón kẹp |
+| Grip OK - Enter: lift | Nâng chai sau khi hai ngón đều tiếp xúc |
+| Lift OK - Enter: release | Mở kẹp để thả chai |
+
+Nếu có thông báo “missed”, nhấn G để chạy lại hoặc R để về điều khiển tay. Chế độ này chia bài mẫu thành từng đoạn, chưa tự tìm chai ở vị trí khác. Enter trong lúc robot đang di chuyển không chuyển bước.
+
 Nhấn **T** để đặt lại cảnh và chạy bài thử 13,2 giây mô phỏng. T2 đi tới bàn, đưa tay phải ra, kẹp, nâng rồi mở kẹp để thả chai. Dùng **3** khi muốn xem hai ngón tay. Sau khi kết thúc, robot trở lại điều khiển thủ công. **R** ngắt bài thử và đặt lại cảnh để tự điều khiển từ đầu.
 
 | Phím | Tác dụng |
@@ -53,7 +63,7 @@ Nhấn **T** để đặt lại cảnh và chạy bài thử 13,2 giây mô ph�
 | C / O | Đóng / mở kẹp phải |
 | Space, Esc | Tạm dừng hoặc tiếp tục, thoát |
 
-Khi bài thử đang chạy, chỉ phím xem, tạm dừng, đặt lại và thoát có tác dụng. Nếu robot ngã, nhấn R. Tốc độ hiển thị phụ thuộc máy.
+Trong bài mẫu và chế độ hướng dẫn, các phím điều khiển khớp và di chuyển thủ công tạm khóa. Nếu robot ngã, nhấn R. Tốc độ hiển thị phụ thuộc máy.
 
 ### Phạm vi kiểm chứng
 
