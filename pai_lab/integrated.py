@@ -12,7 +12,7 @@ from .locomotion import Locomotion
 from .manipulation import BASE, ENTRY, MODEL, SIGNS, add_table
 
 
-def build():
+def build(room=None):
     if not BASE.is_dir():
         raise FileNotFoundError("Run python -m tools.setup_gripper first")
     verify(BASE, ENTRY)
@@ -29,13 +29,17 @@ def build():
                 contype="2", conaffinity="1", friction="1.6 .01 .001", condim="4", solref=".004 1"
             )
     attach_cameras(root)
-    add_table(world)
+    if room is None:
+        add_table(world)
+    else:
+        room.attach(root)
     return mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
 
 
 class Integrated:
-    def __init__(self):
-        m = self.model = build()
+    def __init__(self, room=None):
+        self.room = room
+        m = self.model = build(room)
         self.data = mj.MjData(m)
         self.policy = Locomotion()
         c = self.policy.controller
@@ -68,8 +72,12 @@ class Integrated:
             )
         ]
         self.neck = [self.names.index(n) for n in ("aa_head_yaw_joint", "head_pitch_joint")]
-        if len(set(self.a) | set(self.fingers.flat)) != m.nu or not np.isclose(
-            self.steps * m.opt.timestep, self.dt
+        controlled = set(self.a) | set(self.fingers.flat)
+        self.room_controls = sorted(set(range(m.nu)) - controlled)
+        if (
+            controlled != set(range(43))
+            or (room is None and self.room_controls)
+            or not np.isclose(self.steps * m.opt.timestep, self.dt)
         ):
             raise ValueError("Incompatible actuator map or controller period")
         self.reset()
@@ -80,8 +88,13 @@ class Integrated:
         mj.mj_resetData(m, d)
         d.qpos[:7] = self.policy.initial[:7]
         d.qpos[self.q] = self.policy.initial[7:]
-        # Fixed fixture coordinates for the timed approach, in metres.
-        d.qpos[:2] = [-2.2 + 0.215, -0.482]
+        if self.room is None:
+            d.qpos[:2] = [-2.2 + 0.215, -0.482]
+        else:
+            x, y, degrees = self.room.spawn
+            half = np.deg2rad(degrees) / 2
+            d.qpos[:2] = [x, y]
+            d.qpos[3:7] = [np.cos(half), 0, 0, np.sin(half)]
         self.grip = 0.0
         self.reach = 0.0
         self.lift = 0.0

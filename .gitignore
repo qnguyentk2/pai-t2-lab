@@ -15,3 +15,8 @@ dist/
 .vscode/
 .idea/
 .DS_Store
+
+# Private scene data
+/[Hh]ome/
+/home.xml
+/home.json
