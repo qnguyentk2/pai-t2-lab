@@ -1,0 +1,17 @@
+.venv/
+vendor/
+logs/
+*.egg-info/
+__pycache__/
+*.py[cod]
+*.pt
+*.onnx
+*.zip
+build/
+dist/
+.ruff_cache/
+.pytest_cache/
+.env
+.vscode/
+.idea/
+.DS_Store
