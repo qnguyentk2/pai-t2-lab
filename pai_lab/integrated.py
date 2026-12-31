@@ -39,6 +39,7 @@ def build(room=None):
 class Integrated:
     def __init__(self, room=None):
         self.room = room
+        self.recorder = None
         m = self.model = build(room)
         self.data = mj.MjData(m)
         self.policy = Locomotion()
@@ -118,7 +119,8 @@ class Integrated:
         kp, kd = self.kp.copy(), self.kd.copy()
         if self.reach:
             arm = self.arm
-            r = self.reach
+            # Keep arm interpolation precision identical for Python and restored scalars.
+            r = np.float64(self.reach)
             target[arm] = (1 - r) * target[arm] + r * np.array(
                 [0, 1.515, 0, 1.57 + self.lift, 0, 0, 0]
             )
@@ -130,3 +132,5 @@ class Integrated:
             d.ctrl[self.a] = np.clip(torque, -self.limit, self.limit)
             d.ctrl[self.fingers] = 24 * (np.array([[0], [self.grip]]) * SIGNS - d.qpos[self.fq])
             mj.mj_step(self.model, d)
+        if self.recorder is not None:
+            self.recorder.append(self)

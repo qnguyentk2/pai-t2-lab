@@ -41,6 +41,7 @@ class Monitor:
         self.bottle = any(model.body(i).name == "bottle" for i in range(model.nbody))
         self.start = 0
         self.last_key = 0
+        self.recorded_loads = None
         self.previous = None
         self.accel = None
 
@@ -64,7 +65,9 @@ class Monitor:
 
     def lines(self, data, rows=7):
         lines = [f"T2   /   SENSORS      {data.time:.2f} s", *self.imu(data)]
-        loads = contact_loads(self.model, data)
+        loads = self.recorded_loads
+        if loads is None:
+            loads = contact_loads(self.model, data)
         if self.gripper:
             angle = math.degrees(data.joint("right_joint1").qpos[0])
             lines.append(f"R finger 1   {angle:.1f} deg")

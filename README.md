@@ -192,3 +192,47 @@ Chỉ nạp MJCF cục bộ tin cậy, tự chứa, dùng radian. Bộ nạp gh�
 Thông số solver và timestep lấy từ robot. Cảnh phải có sàn riêng, tên không trùng robot. Nhóm 3 dành cho va chạm ẩn.
 Nhóm 4 và 5 dành cho tường cao và trần, ẩn ở góc 1. Không hỗ trợ include, mesh ngoài, default hay plugin của cảnh.
 World N gồm tiếp xúc với mọi vật tĩnh gắn vào world. Đế, tay và kẹp dùng vật lý, không có tự động tránh vật cản.
+
+## Ghi, xem lại và chạy tiếp thí nghiệm
+
+Dùng với `integrated` (bàn và chai) hoặc `home` (cảnh riêng đã cài). Không cần cài thêm thư viện. Ví dụ trong Git Bash trên Windows, chạy từng lệnh từ thư mục repo. Trong PowerShell, thay `./lab.cmd` bằng `.\lab.cmd`. Trên Linux dùng `.venv/bin/python -m pai_lab`.
+
+### Thử nhanh với chai nước
+
+```bash
+./lab.cmd integrated --test --record bottle01
+./lab.cmd integrated --replay bottle01 --frame 420 --rate 0.5
+./lab.cmd integrated --resume bottle01 --frame 420 --record bottle02
+```
+
+Lệnh đầu chạy tự động và ghi từ khung 0 đến 660. Khung 420 ngay trước lúc đóng kẹp. Lệnh thứ hai xem chậm từ đó. Thoát bằng Esc trước khi chạy lệnh thứ ba. Robot sẽ tạm dừng tại khung 420. Nhấn Space để tự điều khiển và thử một cách gắp khác. Bản ghi mới bắt đầu từ khung 0 và giữ tên cùng số khung của bản gốc trong metadata. Trình tự tự động T và G không tiếp tục khi khôi phục.
+
+### Thử trong căn hộ
+
+```bash
+./lab.cmd home --record walk01
+./lab.cmd home --replay walk01 --cameras
+./lab.cmd home --replay walk01 --test
+```
+
+Giữ nguyên cảnh khi xem hoặc chạy tiếp. Nếu dùng `--scene` thì truyền lại đúng tệp và thêm `--spawn` nếu không có JSON đi kèm. Dùng `--test` cùng `--replay` để kiểm tra lần lượt các khung mà không cần cửa sổ. Đây là kiểm tra khả năng đọc, không đánh giá thành công của thao tác. Nếu không chỉ định `--frame`, replay bắt đầu từ đầu và resume lấy khung cuối.
+
+| Chế độ | Phím | Tác dụng |
+|---|---|---|
+| Đang chạy trực tiếp | F5 | Lưu một snapshot riêng, kể cả khi không bật ghi. Tên hiện trên màn hình và terminal. |
+| Đang chạy trực tiếp | F9 | Khôi phục snapshot vừa lưu trong phiên hoặc khung đã chọn bằng --resume, rồi tạm dừng. |
+| Xem lại | Space | Dừng, phát tiếp hoặc phát lại khi đã đến cuối. |
+| Xem lại | ← / → | Lùi hoặc tiến một khung rồi dừng. |
+| Xem lại | Home / End | Đến đầu hoặc cuối. |
+| Xem lại | ↑ / ↓ | Tăng hoặc giảm tốc độ mục tiêu từ 0,25× đến 2×. |
+| Cả hai | 1 / 2 / 3 | Toàn cảnh, cụm camera hoặc cận tay. |
+
+Dùng `--resume snap-...` với tên đã lưu để khôi phục sau khi đóng cửa sổ. Khi tiếp tục, các lệnh di chuyển phụ thuộc phím đang giữ. Lệnh kẹp, tay, đầu và điều khiển cửa trong cảnh được khôi phục. F9 hoặc reset trong lúc ghi có thể làm thời gian mô phỏng quay lại. Dùng số khung để xác định thứ tự. Để so sánh hai lần thử, nên dùng hai tên khác nhau.
+
+### Dữ liệu và giới hạn
+
+- Mỗi lần ghi tạo `logs/runs/TEN.sqlite3`. Chỉ dùng chữ Latin không dấu, số, gạch ngang và gạch dưới, bắt đầu bằng chữ hoặc số. Không ghi đè tên cũ. Git bỏ qua logs. Chỉ mở bản ghi đáng tin cậy. Bản ghi có thể chứa thông tin riêng về cảnh và chuyển động.
+- Bảng `run` có thông tin mô hình, phiên bản, mốc khởi đầu, nguồn và kết quả. `passed` là bài kiểm thử tự động đạt. `completed` chỉ báo phiên thủ công kết thúc bình thường. Dữ liệu được chốt sau khung đầu, mỗi 50 khung và khi đóng. Nếu tiến trình bị tắt đột ngột, có thể mất phần cuối.
+- Bảng `frames` lưu số khung, giây mô phỏng, lệnh tiến (m/s), quay (rad/s), độ cao thân (m) và lực pháp tuyến theo cặp thân (N). Mỗi khung lấy một mẫu sau chu kỳ điều khiển 20 ms. Tiếp xúc ngắn giữa hai mẫu có thể bị bỏ qua.
+- Cột `snapshot` là NPZ nén chứa trạng thái tích phân MuJoCo, cảm biến, mô-men, lệnh và bộ nhớ chính sách đi bộ. Replay đọc từng khung trực tiếp, dựng lại hình camera từ cảnh 3D và không chạy suy luận. Không lưu video hay ảnh RGB gốc.
+- Giữ cùng mã mô phỏng, tệp khóa vendor, XML cảnh, MuJoCo và Torch. Chương trình từ chối dữ liệu không tương thích. Sai số có thể tích lũy giữa các máy khi tiếp tục mô phỏng. Giữ lại commit và phiên bản môi trường để tái lập.
