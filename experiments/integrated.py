@@ -1,6 +1,8 @@
 """Manual controls and an open-loop regression sequence for a known table layout."""
 
+import sqlite3
 import time
+from datetime import datetime
 
 import glfw
 import mujoco as mj
@@ -9,6 +11,7 @@ import torch
 
 from pai_lab.camera import camera_views, draw
 from pai_lab.integrated import Integrated
+from pai_lab.recording import playback, record, save_snapshot
 from pai_lab.sensors import Monitor, contact_loads
 from pai_lab.viewer import window
 
@@ -138,6 +141,7 @@ def manual(robot, held):
 class Display:
     def __init__(self, m):
         self.monitor = Monitor(m)
+        self.replaying = False
         self.views = camera_views(m)
         # mj_forward in the camera grid must not change the physics solver state.
         self.snapshot = mj.MjData(m)
@@ -199,34 +203,127 @@ class Display:
             0,
             2,
             area,
-            "W/S Move   A/D Turn   R Reset   Space Pause   Esc Exit\nF Fridge   Z/X/V/B Doors   Arrows Look\nE/Q Reach   C/O Grip   U/J Lift"
+            "Space Play/Pause   Left/Right Step   Home/End Seek   Up/Down Speed   Esc Exit"
+            if self.replaying
+            else "F5 Save   F9 Load   W/S Move   A/D Turn   R Reset   Space Pause   Esc Exit\nF Fridge   Z/X/V/B Doors   Arrows Look\nE/Q Reach   C/O Grip   U/J Lift"
             if home
-            else "G Guide    T Demo    R Reset    Space Pause    Esc Exit\nW/S Move   A/D Turn   Arrows Look\nE/Q Reach   C/O Grip   U/J Lift",
+            else "F5 Save   F9 Load   G Guide    T Demo    R Reset    Space Pause    Esc Exit\nW/S Move   A/D Turn   Arrows Look\nE/Q Reach   C/O Grip   U/J Lift",
             "",
             ctx,
         )
         self.monitor.draw(win, d, ctx, w, h)
 
 
-def main(headless=False, *, room=None, mode=1):
-    from experiments.home import check_walk, toggle
+def review(run, mode, rate):
+    robot = run.robot
+    with window(robot.model, "T2 replay", 1340, 700) as view:
+        win = view[0]
+        display = Display(robot.model)
+        display.replaying = True
+        paused = False
+        index = run.index
+        first = True
+
+        def on_key(win, key, scancode, action, mods):
+            nonlocal mode, rate, paused, index
+            if action not in (glfw.PRESS, glfw.REPEAT):
+                return
+            if key == glfw.KEY_ESCAPE:
+                glfw.set_window_should_close(win, True)
+            elif key in (glfw.KEY_1, glfw.KEY_2, glfw.KEY_3):
+                mode = key - glfw.KEY_0
+            elif key == glfw.KEY_SPACE and action == glfw.PRESS:
+                if paused and index == run.last:
+                    index = 0
+                paused = not paused
+            elif key in (glfw.KEY_UP, glfw.KEY_DOWN):
+                rate = min(2, rate * 2) if key == glfw.KEY_UP else max(0.25, rate / 2)
+            elif key in (glfw.KEY_LEFT, glfw.KEY_RIGHT, glfw.KEY_HOME, glfw.KEY_END):
+                paused = True
+                index = {
+                    glfw.KEY_LEFT: max(0, index - 1),
+                    glfw.KEY_RIGHT: min(run.last, index + 1),
+                    glfw.KEY_HOME: 0,
+                    glfw.KEY_END: run.last,
+                }[key]
+
+        glfw.set_key_callback(win, on_key)
+        while not glfw.window_should_close(win):
+            start = time.monotonic()
+            was_playing = not paused
+            glfw.poll_events()
+            if was_playing and not paused and index < run.last and not first:
+                index += 1
+            first = False
+            if index != run.index:
+                if index != run.index + 1:
+                    display.monitor.previous = None
+                run.seek(index)
+            display.monitor.recorded_loads = run.loads
+            paused = paused or index == run.last
+            label = f"{'Paused' if paused else 'Replay'} {index}/{run.last}  {rate:g}x"
+            w, h = glfw.get_framebuffer_size(win)
+            if w >= 600 and h >= 360:
+                display.render(robot, view, w, h, mode, label)
+                glfw.swap_buffers(win)
+            time.sleep(
+                max(0, (robot.dt if paused else robot.dt / rate) - (time.monotonic() - start))
+            )
+
+
+def main(
+    headless=False,
+    *,
+    room=None,
+    mode=1,
+    output=None,
+    replay=None,
+    resume=None,
+    frame=None,
+    rate=1,
+):
+    from experiments.home import check_walk
 
     torch.set_num_threads(1)
     robot = Integrated(room)
-    if headless:
-        (check_walk if room else check)(robot)
-        return
+    source = None
+    if replay or resume:
+        with playback(robot, replay or resume) as run:
+            start = frame if frame is not None else (0 if replay else run.last)
+            run.seek(start)
+            if replay:
+                if headless:
+                    for i in range(start + 1, run.last + 1):
+                        run.seek(i)
+                    print(f"Replay OK | frames {start}..{run.last} | {run.result}")
+                    return
+                return review(run, mode, rate)
+            source = dict(run=resume, frame=start)
+    with record(robot, output, source, trial=headless):
+        if headless:
+            (check_walk if room else check)(robot)
+        else:
+            live(robot, mode, source)
+
+
+def live(robot, mode, source):
+    from experiments.home import toggle
+
+    room = robot.room
+    latest = source
     with window(robot.model, "T2 integrated lab", 1340, 700) as view:
         win = view[0]
         display = Display(robot.model)
         demo = None
         guide = None
         phase = "Manual"
-        paused = False
+        paused = bool(source)
         fallen = False
+        notice = ""
+        notice_until = 0
 
         def on_key(win, key, scancode, action, mods):
-            nonlocal mode, demo, guide, phase, paused, fallen
+            nonlocal mode, demo, guide, phase, paused, fallen, latest, notice, notice_until
             if action != glfw.PRESS:
                 return
             if key == glfw.KEY_ESCAPE:
@@ -235,6 +332,25 @@ def main(headless=False, *, room=None, mode=1):
                 mode = key - glfw.KEY_0
             elif key == glfw.KEY_SPACE:
                 paused = not paused
+            elif key in (glfw.KEY_F5, glfw.KEY_F9):
+                try:
+                    if key == glfw.KEY_F5:
+                        name = datetime.now().strftime("snap-%Y%m%d-%H%M%S-%f")
+                        save_snapshot(robot, name)
+                        latest = dict(run=name, frame=0)
+                        notice = "Saved " + name
+                    elif latest:
+                        with playback(robot, latest["run"]) as run:
+                            run.seek(latest["frame"])
+                        paused, fallen, guide, demo = True, False, None, None
+                        display.monitor.previous = None
+                        phase = "Manual"
+                        notice = "Restored | Space to continue"
+                    else:
+                        notice = "Save with F5 first"
+                except (OSError, ValueError, sqlite3.Error) as error:
+                    notice = str(error)
+                notice_until = time.monotonic() + 3
             elif room and key != glfw.KEY_R:
                 toggle(robot, key)
             elif key in (glfw.KEY_ENTER, glfw.KEY_KP_ENTER):
@@ -284,6 +400,10 @@ def main(headless=False, *, room=None, mode=1):
             w, h = glfw.get_framebuffer_size(win)
             if w >= 600 and h >= 360:
                 label = "Fall - R to reset" if fallen else "Paused" if paused else phase
+                if time.monotonic() < notice_until:
+                    label = notice
+                if robot.recorder:
+                    label = f"REC {robot.recorder.count - 1} | {label}"
                 display.render(robot, view, w, h, mode, label)
                 glfw.swap_buffers(win)
             time.sleep(max(0, robot.dt - (time.monotonic() - start)))
